@@ -1,0 +1,20 @@
+diff --git a/crate-patches/signal-hook-0.3.18/src/iterator/backend.rs b/crate-patches/signal-hook-0.3.18/src/iterator/backend.rs
+--- a/crate-patches/signal-hook-0.3.18/src/iterator/backend.rs
++++ b/crate-patches/signal-hook-0.3.18/src/iterator/backend.rs
+@@ -312,4 +312,4 @@
+-            #[cfg(target_os = "aix")]
++            #[cfg(any(target_os = "aix", target_env = "pase"))]
+             let nowait_flag = libc::MSG_NONBLOCK;
+-            #[cfg(not(target_os = "aix"))]
++            #[cfg(not(any(target_os = "aix", target_env = "pase")))]
+             let nowait_flag = libc::MSG_DONTWAIT;
+diff --git a/crate-patches/signal-hook-0.3.18/src/low_level/pipe.rs b/crate-patches/signal-hook-0.3.18/src/low_level/pipe.rs
+--- a/crate-patches/signal-hook-0.3.18/src/low_level/pipe.rs
++++ b/crate-patches/signal-hook-0.3.18/src/low_level/pipe.rs
+@@ -85,4 +85,4 @@
+-#[cfg(target_os = "aix")]
++#[cfg(any(target_os = "aix", target_env = "pase"))]
+ const MSG_NOWAIT: i32 = libc::MSG_NONBLOCK;
+-#[cfg(not(target_os = "aix"))]
++#[cfg(not(any(target_os = "aix", target_env = "pase")))]
+ const MSG_NOWAIT: i32 = libc::MSG_DONTWAIT;

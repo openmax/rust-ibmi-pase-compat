@@ -1,0 +1,7 @@
+[package]
+name = "libc_test"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+libc = { path = "../ibm-compat-1.94.1/crate-patches/libc-0.2.189" }

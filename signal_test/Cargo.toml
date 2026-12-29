@@ -1,0 +1,12 @@
+[package]
+name = "signal_test"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+signal-hook = "=0.3.18"
+
+[patch.crates-io]
+libc = { path = "../ibm-compat-1.94.1/crate-patches/libc-0.2.189" }
+signal-hook = { path = "../ibm-compat-1.94.1/crate-patches/signal-hook-0.3.18" }
+errno = { path = "../ibm-compat-1.94.1/crate-patches/errno-0.3.14" }

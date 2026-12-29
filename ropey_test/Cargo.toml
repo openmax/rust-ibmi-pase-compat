@@ -1,0 +1,8 @@
+[package]
+name = "ropey_test"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+ropey = "1.6.1"
+unicode-width = "0.2.3"

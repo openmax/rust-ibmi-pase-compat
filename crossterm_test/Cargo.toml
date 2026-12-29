@@ -1,0 +1,14 @@
+[package]
+name = "crossterm_test"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+crossterm = { version = "=0.29.0", features = ["use-dev-tty"] }
+
+[patch.crates-io]
+libc = { path = "../ibm-compat-1.94.1/crate-patches/libc-0.2.189" }
+mio = { path = "../ibm-compat-1.94.1/crate-patches/mio-1.1.1" }
+rustix = { path = "../ibm-compat-1.94.1/crate-patches/rustix-1.1.4" }
+errno = { path = "../ibm-compat-1.94.1/crate-patches/errno-0.3.14" }
+signal-hook = { path = "../ibm-compat-1.94.1/crate-patches/signal-hook-0.3.18" }

@@ -1,0 +1,41 @@
+use ratatui::{
+    backend::TestBackend,
+    Terminal,
+    widgets::{Block, Borders, Paragraph},
+    style::{Color, Style},
+};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let backend = TestBackend::new(60, 10);
+    let mut terminal = Terminal::new(backend)?;
+
+    terminal.draw(|frame| {
+        let widget = Paragraph::new(
+            "DT-IDE - IBM i PASE\n\
+             Rust + Ratatui\n\
+             RPGLE / SQLRPGLE / DDS / CLLE\n\
+             Unicode: àèéìòù €"
+        )
+        .style(Style::default().fg(Color::Cyan))
+        .block(
+            Block::default()
+                .title(" DT-IDE Laboratory ")
+                .borders(Borders::ALL)
+        );
+
+        frame.render_widget(widget, frame.area());
+    })?;
+
+    let buffer = terminal.backend().buffer();
+
+    for y in 0..10 {
+        for x in 0..60 {
+            print!("{}", buffer[(x, y)].symbol());
+        }
+        println!();
+    }
+
+    println!("RATATUI RENDERING: OK");
+
+    Ok(())
+}

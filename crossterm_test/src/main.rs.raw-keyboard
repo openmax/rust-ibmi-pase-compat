@@ -1,0 +1,43 @@
+use std::io::{self, Read, Write};
+use crossterm::terminal::{
+    enable_raw_mode,
+    disable_raw_mode,
+};
+
+struct RawGuard;
+
+impl Drop for RawGuard {
+    fn drop(&mut self) {
+        let _ = disable_raw_mode();
+    }
+}
+
+fn main() -> io::Result<()> {
+    enable_raw_mode()?;
+    let _guard = RawGuard;
+
+    let mut input = io::stdin().lock();
+    let mut output = io::stdout();
+    let mut buf = [0u8; 1];
+
+    write!(output, "RAW keyboard test - press q to exit\r\n")?;
+    output.flush()?;
+
+    loop {
+        input.read_exact(&mut buf)?;
+
+        write!(
+            output,
+            "Received: decimal={} hex=0x{:02X}\r\n",
+            buf[0], buf[0]
+        )?;
+
+        output.flush()?;
+
+        if buf[0] == b'q' || buf[0] == 3 {
+            break;
+        }
+    }
+
+    Ok(())
+}

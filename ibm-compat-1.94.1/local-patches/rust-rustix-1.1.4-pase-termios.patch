@@ -1,0 +1,17 @@
+diff --git a/crate-patches/rustix-1.1.4/src/backend/libc/termios/syscalls.rs b/crate-patches/rustix-1.1.4/src/backend/libc/termios/syscalls.rs
+--- a/crate-patches/rustix-1.1.4/src/backend/libc/termios/syscalls.rs
++++ b/crate-patches/rustix-1.1.4/src/backend/libc/termios/syscalls.rs
+@@ -501,4 +501,13 @@
+         #[cfg(any(target_os = "aix", target_env = "pase"))]
+         {
+             let _ = c::cfmakeraw(as_mut_ptr(termios).cast());
++
++            // PASE cfmakeraw preserves VEOF/VEOL, which share
++            // their indices with VMIN/VTIME.
++            #[cfg(target_env = "pase")]
++            {
++                let native = &mut *as_mut_ptr(termios).cast::<c::termios>();
++                native.c_cc[c::VMIN as usize] = 1;
++                native.c_cc[c::VTIME as usize] = 0;
++            }
+         }

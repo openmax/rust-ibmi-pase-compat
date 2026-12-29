@@ -1,0 +1,47 @@
+fn main() {
+    println!("===== IBM i PASE - libc test =====");
+
+    println!("PID: {}", unsafe { libc::getpid() });
+    println!("UID: {}", unsafe { libc::getuid() });
+    println!("GID: {}", unsafe { libc::getgid() });
+
+    println!("Pointer size: {}",
+        std::mem::size_of::<*const libc::c_void>());
+
+    println!("termios size: {}",
+        std::mem::size_of::<libc::termios>());
+
+    println!("winsize size: {}",
+        std::mem::size_of::<libc::winsize>());
+
+    println!("STDIN is TTY: {}",
+        unsafe { libc::isatty(libc::STDIN_FILENO) } == 1);
+
+    println!("STDOUT is TTY: {}",
+        unsafe { libc::isatty(libc::STDOUT_FILENO) } == 1);
+
+    let mut ws: libc::winsize = unsafe {
+        std::mem::zeroed()
+    };
+
+    let rc = unsafe {
+        libc::ioctl(
+            libc::STDOUT_FILENO,
+            libc::TIOCGWINSZ,
+            &mut ws
+        )
+    };
+
+    println!("TIOCGWINSZ RC: {}", rc);
+
+    if rc == 0 {
+        println!("Terminal rows: {}", ws.ws_row);
+        println!("Terminal cols: {}", ws.ws_col);
+    } else {
+        println!("ioctl error: {}",
+            std::io::Error::last_os_error());
+        std::process::exit(1);
+    }
+
+    println!("===== TEST COMPLETED =====");
+}

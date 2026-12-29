@@ -1,0 +1,11 @@
+[package]
+name = "mio_test"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+mio = { version = "=1.1.1", features = ["os-poll", "os-ext"] }
+
+[patch.crates-io]
+libc = { path = "../ibm-compat-1.94.1/crate-patches/libc-0.2.189" }
+mio = { path = "../ibm-compat-1.94.1/crate-patches/mio-1.1.1" }

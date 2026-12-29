@@ -1,0 +1,27 @@
+# Installation and technical notes
+
+## Prerequisites
+
+Validated environment: IBM i 7.5, POWER64 big endian, Bash 5.2, Rust/Cargo 1.94.1, LLVM/Clang 21.1.8, OpenSSL 3.5.10. The target is `powerpc64-ibm-os400-pase`, with `target_os="os400"` and `target_env="pase"`. The runtime OS string was `aix`; do not use it as a substitute for compiler cfg.
+
+Richard Schoen’s [guide](https://github.com/richardschoen/howtostuff/blob/master/install_rust_ibmi.md) lists SJ08142/MJ12216 for 7.5 and SJ08143/MJ12217 for 7.6. Check supersedence and site policy. 7.6 is untested here. IBM repository: https://public.dhe.ibm.com/software/ibmi/products/pase/rpms/repo-base-7.5 . Configure it according to your security policy; do not disable signature checks indiscriminately.
+
+Administrative prerequisites include rust, cargo, rust-src, clang21, gzip, git, curl, tar and ca-certificates. Verify installed versions before changing RPMs. Use a non-privileged account for builds.
+
+## Prepare and build
+
+From the kit root run `bash scripts/prepare-crates.sh` and `bash scripts/run-tests.sh`. The first downloads the pinned IBM source RPM, checks SHA-256, extracts into an isolated RPM topdir and applies four IBM patches and two local diffs. The second builds seven projects with locked dependencies and runs Hello World and Ropey. Interactive tests are separate. Existing prepared crates are not overwritten; the marker is not an integrity check for subsequent edits.
+
+## Technical findings
+
+- Upstream libc 0.2.192 failed on the PASE target with unresolved unistd. IBM's standard library uses patched libc 0.2.189. Unpatched errno also caused an undefined .errno_location symbol.
+- PASE exposes MSG_NONBLOCK rather than MSG_DONTWAIT. The signal-hook diff extends the existing AIX branch to PASE.
+- Native C diagnostics showed cfmakeraw preserved VMIN=4 and VTIME=255. The local Rustix diff sets VMIN=1 and VTIME=0 after cfmakeraw on PASE, resolving delayed keyboard reads.
+- Mio's generic poll selector removes notified interest. SourceFd requires explicit reregister; the standalone test demonstrated this. Crossterm's existing use-dev-tty feature avoids that path without modifying Mio further.
+- MSYS2 SSH showed fragmented escape sequences and resize disconnects; PuTTY passed all eleven keyboard/resize groups. The exact MSYS2 cause remains unknown.
+
+## Interactive tests
+
+Run `cargo build --locked` in each project before executing its binary. Use PuTTY. For Mio and stdin tests save terminal settings with `stty -g`, set `stty -icanon -echo min 1 time 0`, and restore settings with a shell EXIT trap. Mio exits with q; the Crossterm logger exits with Ctrl+Q; signal_test is intended to exit with Ctrl+C. The Ratatui demo exits with F10, Esc or Ctrl+C. Do not run interactive tests without a TTY.
+
+The archived main.rs variants are diagnostic snapshots, not all independent tests. See the [Italian technical report](IBM-i-PASE-Rust-Ratatui.md) for the full chronology, native C tests and manifest example.

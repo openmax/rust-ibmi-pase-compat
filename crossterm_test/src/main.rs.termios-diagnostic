@@ -1,0 +1,119 @@
+use std::io::{self, stdout, Write};
+use std::time::Duration;
+
+use crossterm::{
+    cursor::{Hide, Show, MoveTo},
+    event::{self, Event, KeyCode, KeyModifiers},
+    execute, queue,
+    style::{
+        Color, Print, ResetColor,
+        SetBackgroundColor, SetForegroundColor,
+    },
+    terminal::{
+        self, Clear, ClearType,
+        EnterAlternateScreen, LeaveAlternateScreen,
+    },
+};
+
+struct TerminalGuard;
+
+impl Drop for TerminalGuard {
+    fn drop(&mut self) {
+        let _ = terminal::disable_raw_mode();
+        let _ = execute!(
+            stdout(),
+            ResetColor,
+            Show,
+            LeaveAlternateScreen
+        );
+    }
+}
+
+fn draw(last_event: &str, ticks: u64) -> io::Result<()> {
+    let mut out = stdout();
+    let (cols, rows) = terminal::size()?;
+
+    queue!(
+        out,
+        SetBackgroundColor(Color::DarkBlue),
+        SetForegroundColor(Color::White),
+        Clear(ClearType::All),
+        MoveTo(0, 0),
+        SetBackgroundColor(Color::DarkCyan),
+        SetForegroundColor(Color::Black),
+        Print(" DT-IDE LAB | IBM i PASE | Crossterm 0.29.0 "),
+        SetBackgroundColor(Color::DarkBlue),
+        SetForegroundColor(Color::Yellow),
+        MoveTo(2, 2),
+        Print("Native Rust Terminal Test"),
+        SetForegroundColor(Color::White),
+        MoveTo(2, 4),
+        Print(format!("Terminal : {} x {}", cols, rows)),
+        MoveTo(2, 5),
+        Print("Unicode  : àèéìòù € ┌─┐"),
+        MoveTo(2, 6),
+        Print(format!("Ticks    : {}", ticks)),
+        SetForegroundColor(Color::Green),
+        MoveTo(2, 8),
+        Print("Status   : RUNNING"),
+        SetForegroundColor(Color::Yellow),
+        MoveTo(2, 10),
+        Print(format!("Last event: {}", last_event)),
+        SetForegroundColor(Color::White),
+        MoveTo(2, 12),
+        Print("Press a key or resize the terminal..."),
+        MoveTo(0, rows.saturating_sub(1)),
+        SetBackgroundColor(Color::DarkCyan),
+        SetForegroundColor(Color::Black),
+        Clear(ClearType::CurrentLine),
+        Print(" F1 Help   F5 Test   F10 Exit   ESC Exit "),
+        ResetColor
+    )?;
+
+    out.flush()
+}
+
+fn run() -> io::Result<()> {
+    let _guard = TerminalGuard;
+
+    terminal::enable_raw_mode()?;
+    execute!(stdout(), EnterAlternateScreen, Hide)?;
+
+    let mut last_event = String::from("START");
+    let mut ticks: u64 = 0;
+
+    draw(&last_event, ticks)?;
+
+    loop {
+        if event::poll(Duration::from_millis(500))? {
+            let ev = event::read()?;
+
+            if let Event::Key(key) = &ev {
+                if matches!(
+                    key.code,
+                    KeyCode::Esc | KeyCode::F(10)
+                ) || (
+                    key.code == KeyCode::Char('c')
+                    && key.modifiers.contains(
+                        KeyModifiers::CONTROL
+                    )
+                ) {
+                    break;
+                }
+            }
+
+            last_event = format!("{:?}", ev);
+        }
+
+        ticks += 1;
+        draw(&last_event, ticks)?;
+    }
+
+    Ok(())
+}
+
+fn main() -> io::Result<()> {
+    run()?;
+    println!("DT-IDE LAB: terminal restored.");
+    Ok(())
+}
