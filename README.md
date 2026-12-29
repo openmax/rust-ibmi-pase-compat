@@ -46,6 +46,11 @@ Third-party material remains subject to its original terms; see
 
 ## Publication status
 
-Public development candidate v0.1.0. Original project licensing is selected;
-verification of exact third-party notices and IBM patch provenance remains pending.
-Do not treat this candidate as a cleared release.
+Public development candidate v0.1.0 (source only). The original project is dual
+licensed, and the declared licenses of the nine principal dependencies have been
+reviewed. Original license and copyright files for the five locally prepared crates
+are preserved in [third-party-licenses/](third-party-licenses/).
+The source RPM and full patched crates are not distributed by this repository.
+See [third-party notices](THIRD-PARTY-NOTICES.md) for the provenance evidence,
+review scope and remaining limitations. This is not a binary distribution or a
+complete legal clearance of all upstream and IBM contributions.
