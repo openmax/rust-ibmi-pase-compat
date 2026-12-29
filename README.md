@@ -37,6 +37,15 @@ See the [validation report](docs/validation-report.md) for evidence and limitati
 
 IBM for the PASE Rust toolchain and dependency patches; [Richard Schoen](https://github.com/richardschoen/howtostuff/blob/master/install_rust_ibmi.md) for the installation guide; the upstream Rust, signal-hook, rustix, Mio, Crossterm, Ratatui and Ropey contributors.
 
+## License
+
+Original project material: Copyright (c) 2026 Massimo Fantin (openmax).
+Licensed under [MIT](LICENSE-MIT) OR [Apache-2.0](LICENSE-APACHE), at your option.
+Third-party material remains subject to its original terms; see
+[third-party notices](THIRD-PARTY-NOTICES.md).
+
 ## Publication status
 
-Release candidate v0.1.0. Licensing review and author license selection are pending; see [third-party notices](THIRD-PARTY-NOTICES.md). Do not publish this candidate publicly until those checks are complete.
+Public development candidate v0.1.0. Original project licensing is selected;
+verification of exact third-party notices and IBM patch provenance remains pending.
+Do not treat this candidate as a cleared release.
