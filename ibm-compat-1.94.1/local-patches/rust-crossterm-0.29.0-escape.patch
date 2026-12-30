@@ -1,0 +1,504 @@
+diff --git a/src/event/source/unix/tty.rs b/src/event/source/unix/tty.rs
+index 893dcd0..c4d40cd 100644
+--- a/src/event/source/unix/tty.rs
++++ b/src/event/source/unix/tty.rs
+@@ -1,6 +1,6 @@
+ #[cfg(feature = "libc")]
+ use std::os::unix::prelude::AsRawFd;
+-use std::{collections::VecDeque, io, os::unix::net::UnixStream, time::Duration};
++use std::{collections::VecDeque, io, os::unix::net::UnixStream, time::{Duration, Instant}};
+ 
+ #[cfg(not(feature = "libc"))]
+ use rustix::fd::{AsFd, AsRawFd};
+@@ -39,6 +39,9 @@ impl WakePipe {
+ // is enough.
+ const TTY_BUFFER_SIZE: usize = 1_024;
+ 
++// A terminal escape sequence may span multiple reads.
++const ESCAPE_TIMEOUT: Duration = Duration::from_millis(150);
++
+ pub(crate) struct UnixInternalEventSource {
+     parser: Parser,
+     tty_buffer: [u8; TTY_BUFFER_SIZE],
+@@ -80,11 +83,7 @@ impl UnixInternalEventSource {
+     }
+ }
+ 
+-/// read_complete reads from a non-blocking file descriptor
+-/// until the buffer is full or it would block.
+-///
+-/// Similar to `std::io::Read::read_to_end`, except this function
+-/// only fills the given buffer and does not read beyond that.
++/// Performs one successful read, retrying on EINTR.
+ fn read_complete(fd: &FileDesc, buf: &mut [u8]) -> io::Result<usize> {
+     loop {
+         match fd.read(buf) {
+@@ -123,12 +122,32 @@ impl EventSource for UnixInternalEventSource {
+             make_pollfd(&self.wake_pipe.receiver),
+         ];
+ 
+-        while timeout.leftover().map_or(true, |t| !t.is_zero()) {
+-            // check if there are buffered events from the last read
++        let mut first_poll = true;
++
++        loop {
++            self.parser.expire_escape(Instant::now());
++
+             if let Some(event) = self.parser.next() {
+                 return Ok(Some(event));
+             }
+-            match poll(&mut fds, timeout.leftover()) {
++
++            if !first_poll && timeout.elapsed() {
++                return Ok(None);
++            }
++
++            first_poll = false;
++
++            let wait = match (
++                timeout.leftover(),
++                self.parser.escape_remaining(Instant::now()),
++            ) {
++                (Some(caller), Some(escape)) => Some(caller.min(escape)),
++                (Some(caller), None) => Some(caller),
++                (None, Some(escape)) => Some(escape),
++                (None, None) => None,
++            };
++
++            match poll(&mut fds, wait) {
+                 Err(filedescriptor::Error::Poll(e)) | Err(filedescriptor::Error::Io(e)) => {
+                     match e.kind() {
+                         // retry on EINTR
+@@ -145,22 +164,18 @@ impl EventSource for UnixInternalEventSource {
+                 Ok(_) => (),
+             };
+             if fds[0].revents & POLLIN != 0 {
+-                loop {
+-                    let read_count = read_complete(&self.tty, &mut self.tty_buffer)?;
+-                    if read_count > 0 {
+-                        self.parser.advance(
+-                            &self.tty_buffer[..read_count],
+-                            read_count == TTY_BUFFER_SIZE,
+-                        );
+-                    }
++                let read_count =
++                    read_complete(&self.tty, &mut self.tty_buffer)?;
+ 
+-                    if let Some(event) = self.parser.next() {
+-                        return Ok(Some(event));
+-                    }
++                if read_count > 0 {
++                    self.parser.advance(
++                        &self.tty_buffer[..read_count],
++                        Instant::now(),
++                    );
++                }
+ 
+-                    if read_count == 0 {
+-                        break;
+-                    }
++                if let Some(event) = self.parser.next() {
++                    return Ok(Some(event));
+                 }
+             }
+             if fds[1].revents & POLLIN != 0 {
+@@ -198,7 +213,6 @@ impl EventSource for UnixInternalEventSource {
+                 ));
+             }
+         }
+-        Ok(None)
+     }
+ 
+     #[cfg(feature = "event-stream")]
+@@ -217,6 +231,7 @@ impl EventSource for UnixInternalEventSource {
+ struct Parser {
+     buffer: Vec<u8>,
+     internal_events: VecDeque<InternalEvent>,
++    escape_deadline: Option<Instant>,
+ }
+ 
+ impl Default for Parser {
+@@ -239,29 +254,64 @@ impl Default for Parser {
+             // method implementation, all events are consumed before the next TTY_BUFFER
+             // is processed -> events pushed.
+             internal_events: VecDeque::with_capacity(128),
++            escape_deadline: None,
+         }
+     }
+ }
+ 
+ impl Parser {
+-    fn advance(&mut self, buffer: &[u8], more: bool) {
+-        for (idx, byte) in buffer.iter().enumerate() {
+-            let more = idx + 1 < buffer.len() || more;
++    fn escape_remaining(&self, now: Instant) -> Option<Duration> {
++        self.escape_deadline
++            .map(|deadline| deadline.saturating_duration_since(now))
++    }
++
++    fn emit_escape(&mut self) {
++        debug_assert_eq!(self.buffer.as_slice(), b"\x1b");
++
++        if let Ok(Some(event)) = parse_event(&self.buffer, false) {
++            self.internal_events.push_back(event);
++        }
++
++        self.buffer.clear();
++        self.escape_deadline = None;
++    }
++
++    fn expire_escape(&mut self, now: Instant) {
++        if let Some(deadline) = self.escape_deadline {
++            if now >= deadline {
++                self.emit_escape();
++            }
++        }
++    }
++
++    fn advance(&mut self, bytes: &[u8], now: Instant) {
++        for byte in bytes {
++            // Two consecutive ESC bytes represent two pending
++            // Escape events, not one event consuming both bytes.
++            if self.buffer.as_slice() == b"\x1b" && *byte == 0x1b {
++                self.emit_escape();
++            }
+ 
+             self.buffer.push(*byte);
+ 
+-            match parse_event(&self.buffer, more) {
+-                Ok(Some(ie)) => {
+-                    self.internal_events.push_back(ie);
++            // A lone ESC is ambiguous until another byte arrives
++            // or the grace period expires.
++            if self.buffer.as_slice() == b"\x1b" {
++                self.escape_deadline = Some(now + ESCAPE_TIMEOUT);
++                continue;
++            }
++
++            // Once a sequence has a continuation, the original
++            // ANSI parser handles its incremental decoding.
++            self.escape_deadline = None;
++
++            match parse_event(&self.buffer, true) {
++                Ok(Some(event)) => {
++                    self.internal_events.push_back(event);
+                     self.buffer.clear();
+                 }
+-                Ok(None) => {
+-                    // Event can't be parsed, because we don't have enough bytes for
+-                    // the current sequence. Keep the buffer and process next bytes.
+-                }
++                Ok(None) => {}
+                 Err(_) => {
+-                    // Event can't be parsed (not enough parameters, parameter is not a number, ...).
+-                    // Clear the buffer and continue with another sequence.
+                     self.buffer.clear();
+                 }
+             }
+@@ -276,3 +326,306 @@ impl Iterator for Parser {
+         self.internal_events.pop_front()
+     }
+ }
++
++#[cfg(test)]
++mod escape_reliability_tests {
++    use super::*;
++    use crate::event::{KeyCode, KeyEvent, KeyModifiers};
++
++    fn key(code: KeyCode) -> InternalEvent {
++        InternalEvent::Event(Event::Key(code.into()))
++    }
++
++    fn modified_key(
++        code: KeyCode,
++        modifiers: KeyModifiers,
++    ) -> InternalEvent {
++        InternalEvent::Event(Event::Key(
++            KeyEvent::new(code, modifiers),
++        ))
++    }
++
++    #[test]
++    fn complete_f10_is_immediate() {
++        let mut parser = Parser::default();
++        let now = Instant::now();
++
++        parser.advance(b"\x1b[21~", now);
++
++        assert_eq!(parser.next(), Some(key(KeyCode::F(10))));
++        assert_eq!(parser.next(), None);
++        assert_eq!(parser.escape_remaining(now), None);
++    }
++
++    #[test]
++    fn fragmented_f10_within_deadline() {
++        for delay in [0, 10, 25, 30, 50, 75, 100, 149] {
++            let mut parser = Parser::default();
++            let now = Instant::now();
++
++            parser.advance(b"\x1b", now);
++            assert_eq!(parser.next(), None);
++
++            let later = now + Duration::from_millis(delay);
++
++            parser.expire_escape(later);
++            assert_eq!(parser.next(), None);
++
++            parser.advance(b"[21~", later);
++
++            assert_eq!(parser.next(), Some(key(KeyCode::F(10))));
++            assert_eq!(parser.next(), None);
++            assert_eq!(parser.escape_remaining(later), None);
++        }
++    }
++
++    #[test]
++    fn standalone_escape_expires_at_deadline() {
++        let mut parser = Parser::default();
++        let now = Instant::now();
++
++        parser.advance(b"\x1b", now);
++
++        parser.expire_escape(
++            now + Duration::from_millis(149),
++        );
++
++        assert_eq!(parser.next(), None);
++
++        parser.expire_escape(now + ESCAPE_TIMEOUT);
++
++        assert_eq!(parser.next(), Some(key(KeyCode::Esc)));
++        assert_eq!(parser.next(), None);
++        assert_eq!(parser.escape_remaining(now), None);
++    }
++
++    #[test]
++    fn escape_expiration_is_not_repeated() {
++        let mut parser = Parser::default();
++        let now = Instant::now();
++
++        parser.advance(b"\x1b", now);
++
++        parser.expire_escape(now + ESCAPE_TIMEOUT);
++        parser.expire_escape(now + ESCAPE_TIMEOUT);
++        parser.expire_escape(
++            now + Duration::from_secs(1),
++        );
++
++        assert_eq!(parser.next(), Some(key(KeyCode::Esc)));
++        assert_eq!(parser.next(), None);
++    }
++
++    #[test]
++    fn two_consecutive_escapes_are_preserved() {
++        let mut parser = Parser::default();
++        let now = Instant::now();
++
++        parser.advance(b"\x1b\x1b", now);
++
++        assert_eq!(parser.next(), Some(key(KeyCode::Esc)));
++        assert_eq!(parser.next(), None);
++
++        parser.expire_escape(now + ESCAPE_TIMEOUT);
++
++        assert_eq!(parser.next(), Some(key(KeyCode::Esc)));
++        assert_eq!(parser.next(), None);
++    }
++
++    #[test]
++    fn escape_followed_by_function_key() {
++        let mut parser = Parser::default();
++        let now = Instant::now();
++
++        parser.advance(b"\x1b\x1b[21~", now);
++
++        assert_eq!(parser.next(), Some(key(KeyCode::Esc)));
++        assert_eq!(parser.next(), Some(key(KeyCode::F(10))));
++        assert_eq!(parser.next(), None);
++    }
++
++    #[test]
++    fn fragmented_ss3_f1() {
++        let mut parser = Parser::default();
++        let now = Instant::now();
++
++        parser.advance(b"\x1b", now);
++
++        parser.advance(
++            b"O",
++            now + Duration::from_millis(30),
++        );
++
++        assert_eq!(parser.next(), None);
++
++        parser.advance(
++            b"P",
++            now + Duration::from_millis(60),
++        );
++
++        assert_eq!(parser.next(), Some(key(KeyCode::F(1))));
++        assert_eq!(parser.next(), None);
++    }
++
++    #[test]
++    fn fragmented_shift_arrows() {
++        for (suffix, code) in [
++            (b"[1;2A", KeyCode::Up),
++            (b"[1;2B", KeyCode::Down),
++            (b"[1;2C", KeyCode::Right),
++            (b"[1;2D", KeyCode::Left),
++        ] {
++            let mut parser = Parser::default();
++            let now = Instant::now();
++
++            parser.advance(b"\x1b", now);
++
++            parser.advance(
++                suffix,
++                now + Duration::from_millis(30),
++            );
++
++            assert_eq!(
++                parser.next(),
++                Some(modified_key(code, KeyModifiers::SHIFT))
++            );
++
++            assert_eq!(parser.next(), None);
++        }
++    }
++
++    #[test]
++    fn fragmented_alt_character() {
++        let mut parser = Parser::default();
++        let now = Instant::now();
++
++        parser.advance(b"\x1b", now);
++
++        parser.advance(
++            b"x",
++            now + Duration::from_millis(30),
++        );
++
++        assert_eq!(
++            parser.next(),
++            Some(modified_key(
++                KeyCode::Char('x'),
++                KeyModifiers::ALT,
++            ))
++        );
++
++        assert_eq!(parser.next(), None);
++    }
++
++    #[test]
++    fn fragmented_utf8_character() {
++        let mut parser = Parser::default();
++        let now = Instant::now();
++
++        let bytes = "\u{20ac}".as_bytes();
++
++        for (index, byte) in bytes.iter().enumerate() {
++            parser.advance(
++                &[*byte],
++                now + Duration::from_millis(
++                    index as u64 * 30,
++                ),
++            );
++        }
++
++        assert_eq!(
++            parser.next(),
++            Some(key(KeyCode::Char('\u{20ac}')))
++        );
++
++        assert_eq!(parser.next(), None);
++    }
++
++    #[test]
++    fn ordinary_characters_are_immediate() {
++        let mut parser = Parser::default();
++        let now = Instant::now();
++
++        parser.advance(b"abc", now);
++
++        for c in ['a', 'b', 'c'] {
++            assert_eq!(
++                parser.next(),
++                Some(key(KeyCode::Char(c)))
++            );
++        }
++
++        assert_eq!(parser.next(), None);
++        assert_eq!(parser.escape_remaining(now), None);
++    }
++
++    #[test]
++    fn expired_escape_then_literal_characters() {
++        let mut parser = Parser::default();
++        let now = Instant::now();
++
++        parser.advance(b"\x1b", now);
++
++        let later = now + Duration::from_millis(151);
++
++        parser.expire_escape(later);
++        parser.advance(b"[21~", later);
++
++        assert_eq!(parser.next(), Some(key(KeyCode::Esc)));
++
++        for c in ['[', '2', '1', '~'] {
++            assert_eq!(
++                parser.next(),
++                Some(key(KeyCode::Char(c)))
++            );
++        }
++
++        assert_eq!(parser.next(), None);
++    }
++
++    #[test]
++    fn escape_deadline_survives_multiple_checks() {
++        let mut parser = Parser::default();
++        let now = Instant::now();
++
++        parser.advance(b"\x1b", now);
++
++        for elapsed in [10, 25, 50, 75, 100, 149] {
++            let later =
++                now + Duration::from_millis(elapsed);
++
++            parser.expire_escape(later);
++
++            assert_eq!(parser.next(), None);
++
++            assert_eq!(
++                parser.escape_remaining(later),
++                Some(Duration::from_millis(150 - elapsed))
++            );
++        }
++
++        parser.expire_escape(now + ESCAPE_TIMEOUT);
++
++        assert_eq!(parser.next(), Some(key(KeyCode::Esc)));
++        assert_eq!(parser.next(), None);
++    }
++
++    #[test]
++    fn ctrl_c_is_immediate() {
++        let mut parser = Parser::default();
++        let now = Instant::now();
++
++        parser.advance(b"\x03", now);
++
++        assert_eq!(
++            parser.next(),
++            Some(modified_key(
++                KeyCode::Char('c'),
++                KeyModifiers::CONTROL,
++            ))
++        );
++
++        assert_eq!(parser.next(), None);
++        assert_eq!(parser.escape_remaining(now), None);
++    }
++}
