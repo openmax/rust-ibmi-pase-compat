@@ -14,3 +14,4 @@ errno = { path = "../ibm-compat-1.94.1/crate-patches/errno-0.3.14" }
 mio = { path = "../ibm-compat-1.94.1/crate-patches/mio-1.1.1" }
 rustix = { path = "../ibm-compat-1.94.1/crate-patches/rustix-1.1.4" }
 signal-hook = { path = "../ibm-compat-1.94.1/crate-patches/signal-hook-0.3.18" }
+crossterm = { path = "../ibm-compat-1.94.1/crate-patches/crossterm-0.29.0" }

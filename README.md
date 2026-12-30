@@ -17,6 +17,43 @@ cargo build --locked && ./target/debug/ratatui_test
 
 Use PuTTY for interactive tests. Exit the demo with F10, Esc or Ctrl+C. The demo is read-only, not a complete IDE. Do not update the lockfiles or bypass the source RPM digest check.
 
+## Terminal input reliability in v0.1.2
+
+Version 0.1.2 introduces a local Crossterm 0.29.0 patch
+for fragmented terminal escape sequences on IBM i PASE.
+
+The modified Unix TTY implementation is selected only
+when `target_env = "pase"`. Other targets retain the
+original upstream implementation.
+
+A nominal 150 ms deadline distinguishes a standalone
+Escape key from a potentially fragmented escape sequence.
+Ordinary characters and complete sequences do not receive
+an artificial delay.
+
+The installer prepares six crates, applies and reverse-checks
+seven patches, and records preparation fingerprint format 3.
+The original Crossterm archive is verified using a pinned
+SHA-256 digest before extraction.
+
+The R2 patch has passed native PASE laboratory validation.
+Full compatibility kit acceptance is pending.
+
+See the [Crossterm R2 validation report](docs/crossterm-r2-validation.md)
+for test results and limitations.
+
+### Upgrading from v0.1.1
+
+Use a separate fresh installation of v0.1.2.
+
+Keep the v0.1.1 installation and its prepared crates intact
+while validating the new version. Applications using local
+Cargo patch paths must explicitly select the new installation.
+
+Format 2 preparations are not accepted by the format 3
+installer. Existing preparations are rejected without
+overwriting their contents.
+
 ## Installer improvements in v0.1.1
 
 Version 0.1.1 fixes silent patch skipping when the installer
@@ -66,7 +103,7 @@ For a separate fresh installation, no migration is required.
 | mio | 1.1.1 | IBM patch |
 | rustix | 1.1.4 | IBM + local patch |
 | signal-hook | 0.3.18 | Local patch |
-| crossterm | 0.29.0 | use-dev-tty |
+| crossterm | 0.29.0 | Local PASE patch + use-dev-tty |
 | ratatui | 0.30.2 | crossterm_0_29 |
 | ropey | 1.6.1 | Upstream |
 | unicode-width | 0.2.3 | Upstream |
@@ -86,9 +123,9 @@ Third-party material remains subject to its original terms; see
 
 ## Publication status
 
-Public development candidate v0.1.1 (source only). The original project is dual
+Development candidate v0.1.2 (source only). The original project is dual
 licensed, and the declared licenses of the nine principal dependencies have been
-reviewed. Original license and copyright files for the five locally prepared crates
+reviewed. Original license and copyright files for the six locally prepared crates
 are preserved in [third-party-licenses/](third-party-licenses/).
 The source RPM and full patched crates are not distributed by this repository.
 See [third-party notices](THIRD-PARTY-NOTICES.md) for the provenance evidence,

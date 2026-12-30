@@ -1,6 +1,6 @@
 # IBM i PASE – Installazione Rust e porting delle librerie TUI Ratatui e Crossterm
 
-**Baseline:** 29 dicembre 2026 - **Aggiornamento v0.1.1:** 30 dicembre 2026 · **Stato:** sperimentale, validata su IBM i 7.5 · **Progetto:** DT-IDE / Rust IBM i PASE Compatibility Kit
+**Baseline:** 29 dicembre 2026 - **Aggiornamento v0.1.2:** 30 dicembre 2026 · **Stato:** sperimentale, validata su IBM i 7.5 · **Progetto:** DT-IDE / Rust IBM i PASE Compatibility Kit
 
 ## 1. Obiettivo
 
@@ -43,7 +43,7 @@ Target effettivo `powerpc64-ibm-os400-pase`, `target_os="os400"`, `target_env="p
 | Mio | 1.1.1 | IBM |
 | Rustix | 1.1.4 | IBM + patch locale |
 | signal-hook | 0.3.18 | patch locale |
-| Crossterm | 0.29.0 | crates.io, feature use-dev-tty |
+| Crossterm | 0.29.0 | Patch locale PASE, feature use-dev-tty |
 | Ratatui | 0.30.2 | crates.io, feature crossterm_0_29 |
 | Ropey | 1.6.1 | crates.io |
 | unicode-width | 0.2.3 | crates.io |
@@ -287,3 +287,69 @@ Per Wiki.js caricare lo screenshot separatamente e adattare il percorso dell'imm
 ## 14. Provenienza e integrità
 
 Documento ricostruito dai risultati della sessione del 29 dicembre 2026 e dall'archivio del laboratorio. I due diff locali sono stati verificati rispetto ai digest registrati nell'inventario. I sorgenti IBM non sono inclusi nei pacchetti; il source RPM viene recuperato dal repository ufficiale. Dopo il consolidamento, l’operatore ha riferito esito positivo della riproduzione del kit con UID 122 sullo stesso sistema. Non è stata effettuata alcuna modifica al sistema originale.
+
+## Aggiornamento v0.1.2 - Affidabilità della tastiera
+
+La versione v0.1.2 introduce una patch locale per
+Crossterm 0.29.0, destinata alla gestione delle sequenze
+Escape frammentate su IBM i PASE.
+
+Il problema è stato riprodotto indipendentemente
+dall'editor iCode tramite un logger Crossterm e test PTY.
+
+L'implementazione modificata viene selezionata soltanto
+quando target_env = "pase".
+
+Il timeout nominale per distinguere Escape isolato da
+una sequenza frammentata è pari a 150 ms.
+
+L'installer v0.1.2 introduce:
+
+- Sei crate preparati localmente.
+- Quattro patch IBM e tre patch locali.
+- Verifica forward e reverse delle sette patch.
+- Download e verifica SHA-256 dell'archivio Crossterm.
+- Fingerprint di preparazione formato 3.
+- Verifica dei tre sorgenti della patch R2.
+
+### Installazione separata
+
+Utilizzare una directory dedicata alla v0.1.2,
+mantenendo integra l'installazione v0.1.1.
+
+Non riutilizzare i marker delle preparazioni precedenti.
+Le preparazioni formato 2 vengono rifiutate senza
+sovrascriverne il contenuto.
+
+Per le applicazioni che utilizzano il compatibility kit,
+aggiornare esplicitamente i percorsi delle patch Cargo
+e aggiungere Crossterm alla tabella esistente:
+
+~~~toml
+[patch.crates-io]
+crossterm = { path = "../rust-ibmi-pase-compat-v0.1.2/ibm-compat-1.94.1/crate-patches/crossterm-0.29.0" }
+~~~
+
+Adattare il percorso relativo alla struttura del progetto
+e conservare tutti gli override già necessari.
+
+Verificare le modifiche a Cargo.lock senza aggiornare
+indiscriminatamente le dipendenze.
+
+### Collaudo e limitazioni
+
+- Test unitari di laboratorio: 102 PASS, 7 ignorati.
+- Test PTY: 9/9 PASS.
+- Sequenza ripetuta F10: 100/100.
+- Test al confine temporale: 55 prove, 0 esiti invalidi.
+- Disconnessione PTY: 4/4 processi terminati.
+
+Il timeout di 150 ms non costituisce una garanzia
+temporale real-time. La gestione generale EOF/HUP
+non è risolta da questa patch.
+
+Consultare il [rapporto R2](crossterm-r2-validation.md)
+per i risultati dettagliati.
+
+Il collaudo completo del compatibility kit v0.1.2
+rimane da eseguire.

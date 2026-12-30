@@ -14,8 +14,10 @@ Verify that the required utilities are available in PATH.
 
 ## Prepare and build
 
-From the kit root run `bash scripts/prepare-crates.sh` and `bash scripts/run-tests.sh`. The first downloads the pinned IBM source RPM, checks SHA-256, extracts into an isolated RPM topdir and applies four IBM patches and two local diffs. The second builds seven projects with locked dependencies and runs Hello World and Ropey. Interactive tests are separate. Since v0.1.1, preparation takes place outside the Git working tree.
-All six patches are checked before application and reverse-checked
+From the kit root run `bash scripts/prepare-crates.sh` and `bash scripts/run-tests.sh`. The first downloads the pinned IBM source RPM, checks SHA-256, extracts into an isolated RPM topdir and applies four IBM patches and three local patches.
+It also downloads the pinned Crossterm 0.29.0 archive
+and verifies its SHA-256 digest before extraction. The second builds seven projects with locked dependencies and runs Hello World and Ropey. Interactive tests are separate. Since v0.1.1, preparation takes place outside the Git working tree.
+All seven patches are checked before application and reverse-checked
 after application.
 
 The installer records three preparation markers:
@@ -84,3 +86,45 @@ results, known warnings and remaining limitations.
 Run `cargo build --locked` in each project before executing its binary. Use PuTTY. For Mio and stdin tests save terminal settings with `stty -g`, set `stty -icanon -echo min 1 time 0`, and restore settings with a shell EXIT trap. Mio exits with q; the Crossterm logger exits with Ctrl+Q; signal_test exits with Ctrl+C; SIGWINCH and SIGINT handling were confirmed during v0.1.1 validation. The Ratatui demo exits with F10, Esc or Ctrl+C. Do not run interactive tests without a TTY.
 
 The archived main.rs variants are diagnostic snapshots, not all independent tests. See the [Italian technical report](IBM-i-PASE-Rust-Ratatui.md) for the full chronology, native C tests and manifest example.
+
+## Version 0.1.2 - Terminal input reliability
+
+Version 0.1.2 adds a local Crossterm 0.29.0 patch
+for fragmented terminal escape sequences on IBM i PASE.
+
+The installer prepares six crates and verifies seven
+patches. Preparation fingerprint format 3 includes
+the pinned Crossterm archive digest.
+
+Use a separate installation directory for v0.1.2.
+Preserve existing v0.1.1 installations and prepared crates.
+
+Do not copy preparation markers from older versions.
+Format 2 preparations are rejected without overwriting
+their contents.
+
+Applications using local Cargo patch paths must explicitly
+select the new installation and add the Crossterm override
+to their existing patch table:
+
+~~~toml
+[patch.crates-io]
+crossterm = { path = "../rust-ibmi-pase-compat-v0.1.2/ibm-compat-1.94.1/crate-patches/crossterm-0.29.0" }
+~~~
+
+Adjust the relative path to match the application layout.
+Retain all existing required crate overrides.
+
+Review Cargo.lock after switching the local dependency.
+Do not perform an unrestricted dependency update.
+
+The nominal standalone Escape deadline is 150 ms.
+It is subject to scheduling and is not a real-time guarantee.
+
+Native Windows OpenSSH is an alternative transport if
+MSYS2 OpenSSH exhibits fragmented terminal input.
+
+See [Crossterm R2 validation](crossterm-r2-validation.md)
+for laboratory results and remaining limitations.
+
+Full compatibility kit acceptance is pending.

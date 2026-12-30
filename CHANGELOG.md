@@ -1,5 +1,50 @@
 # Changelog
 
+## v0.1.2 — Development candidate
+
+### Fixed
+
+- Handle fragmented terminal escape sequences in the
+  Crossterm Unix TTY backend on IBM i PASE.
+- Preserve a pending standalone Escape across poll calls.
+- Use a nominal 150 ms Escape deadline.
+- Handle queued events during zero-duration polling.
+- Avoid an unconditional second TTY read after readiness.
+- Preserve consecutive Escape events.
+
+### Added
+
+- PASE-only Crossterm 0.29.0 compatibility patch (R2).
+- Pinned upstream Crossterm archive and SHA-256 verification.
+- Preparation fingerprint format 3.
+- Six prepared crates and seven verified patches.
+- Explicit digest verification of the three R2 source files.
+- Original Crossterm MIT license and provenance information.
+- Dedicated R2 laboratory validation report.
+
+### Validation
+
+- Native PASE locked offline build passed.
+- Escape-specific unit tests: 14 passed.
+- Full laboratory library suite: 102 passed, 7 ignored.
+- PTY polling regression: 9/9 passed.
+- Repeated F10 test: 100/100 events recognized.
+- PTY disconnect scenarios: 4/4 terminated.
+- Deadline boundary: 55 valid trials, no invalid outcomes.
+- Full compatibility kit acceptance remains pending.
+
+### Compatibility
+
+- No dependency version changes.
+- Crossterm is now a local Cargo patch in crossterm_test
+  and ratatui_test.
+- Existing IBM, signal-hook and rustix patches unchanged.
+- Non-PASE Unix implementation preserved byte for byte.
+- Non-PASE compilation has not been validated.
+- Separate installation recommended for existing users.
+
+See docs/crossterm-r2-validation.md for details.
+
 ## v0.1.1 — 2026-12-30
 
 ### Fixed

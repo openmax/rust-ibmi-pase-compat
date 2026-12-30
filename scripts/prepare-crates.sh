@@ -9,7 +9,11 @@ RPM=rust-1.94.1-1.src.rpm
 URL=https://public.dhe.ibm.com/software/ibmi/products/pase/rpms/repo-base-7.5/src/$RPM
 SHA=09db6849867402d3e2d8dfecb98d46788f8d4ed1607386c8e722fadb54e863f3
 
-FORMAT=2
+CROSSTERM=crossterm-0.29.0
+CROSSTERM_URL=https://static.crates.io/crates/crossterm/$CROSSTERM.crate
+CROSSTERM_SHA=d8b9f2e4c67f833b660cdb0a3523065869fb35570177239812ed4c905aeff87b
+
+FORMAT=3
 
 die() {
     echo "ERROR: $*" >&2
@@ -80,9 +84,23 @@ fi
 printf '%s  %s\n' "$SHA" "$CACHE" | sha256sum -c -
 rpm -K "$CACHE"
 
+# Obtain the pinned upstream Crossterm crate.
+CROSSTERM_CACHE="$ROOT/ibm-source/$CROSSTERM.crate"
+
+if [ ! -f "$CROSSTERM_CACHE" ]; then
+    curl -fL "$CROSSTERM_URL" -o "$CROSSTERM_CACHE.part"
+    printf '%s  %s\n' "$CROSSTERM_SHA" "$CROSSTERM_CACHE.part" |
+        sha256sum -c -
+    mv "$CROSSTERM_CACHE.part" "$CROSSTERM_CACHE"
+fi
+
+printf '%s  %s\n' "$CROSSTERM_SHA" "$CROSSTERM_CACHE" |
+    sha256sum -c -
+
 LOCAL_PATCHES=(
     rust-rustix-1.1.4-pase-termios.patch
     rust-signal-hook-0.3.18-pase.patch
+    rust-crossterm-0.29.0-escape.patch
 )
 
 IBM_CRATES=(
@@ -104,6 +122,7 @@ fingerprint() {
 
         printf 'format=%s\n' "$FORMAT"
         printf 'rpm-sha256=%s\n' "$SHA"
+        printf 'crossterm-sha256=%s\n' "$CROSSTERM_SHA"
 
         sha256sum scripts/prepare-crates.sh
 
@@ -238,6 +257,9 @@ done
 tar -xf "$TOP/SOURCES/signal-hook-0.3.18.crate" \
     -C crate-patches
 
+# Extract the verified upstream Crossterm archive.
+tar -xf "$CROSSTERM_CACHE" -C crate-patches
+
 # Apply local PASE compatibility patches.
 for patch in "${LOCAL_PATCHES[@]}"; do
 
@@ -246,7 +268,7 @@ for patch in "${LOCAL_PATCHES[@]}"; do
 done
 
 # Verify the expected crate directories.
-for crate in "${IBM_CRATES[@]}" signal-hook-0.3.18; do
+for crate in "${IBM_CRATES[@]}" signal-hook-0.3.18 "$CROSSTERM"; do
     [ -f "$TMP/crate-patches/$crate/Cargo.toml" ] ||
         die "Missing prepared crate: $crate"
 done
@@ -275,6 +297,15 @@ grep -Fq 'native.c_cc[c::VMIN as usize] = 1;' "$RUSTIX" ||
 
 grep -Fq 'native.c_cc[c::VTIME as usize] = 0;' "$RUSTIX" ||
     die "Missing rustix VTIME correction."
+
+# Verify the exact validated Crossterm R2 implementation.
+CT="$TMP/crate-patches/$CROSSTERM/src/event/source/unix"
+
+printf '%s  %s\n' \
+    'f0c9f06a7c23fbeac7d05bb087865aa2b317ea4e9318697da04cd6e10ff707b5' "$CT/tty.rs" \
+    '453e854ca82cd2d37e57494d9766a9eea728883a8a1c5fec186f7c6b83dbd64e' "$CT/tty_original.rs" \
+    '2f233742a9f4712d1d84438606e32647c28ef365767c87eb1970f9eb48c31584' "$CT/tty_pase.rs" |
+    sha256sum -c -
 
 # Record preparation metadata.
 printf '%s\n' "$SHA" > crate-patches/.prepared-sha256
@@ -309,5 +340,5 @@ STAGE=""
 
 echo
 echo "Prepared successfully."
-echo "All six patches verified."
+echo "All seven patches verified."
 echo "Crate integrity manifest created."
