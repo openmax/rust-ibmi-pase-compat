@@ -263,7 +263,15 @@ tar -xf "$CROSSTERM_CACHE" -C crate-patches
 # Apply local PASE compatibility patches.
 for patch in "${LOCAL_PATCHES[@]}"; do
 
-    apply_patch "$COMPAT/local-patches/$patch" --recount
+    if [ "$patch" = "rust-crossterm-0.29.0-escape.patch" ]; then
+        # Crossterm patch paths are relative to the crate root.
+        (
+            cd "$TMP/crate-patches/$CROSSTERM"
+            apply_patch "$COMPAT/local-patches/$patch" --recount
+        )
+    else
+        apply_patch "$COMPAT/local-patches/$patch" --recount
+    fi
 
 done
 
