@@ -8,9 +8,68 @@ Richard Schoen’s [guide](https://github.com/richardschoen/howtostuff/blob/mast
 
 Administrative prerequisites include rust, cargo, rust-src, clang21, gzip, git, curl, tar and ca-certificates. Verify installed versions before changing RPMs. Use a non-privileged account for builds.
 
+The installer also requires rpm, sha256sum, mktemp, find,
+sort, xargs, cmp, mv, cp, rm, mkdir, rmdir and id.
+Verify that the required utilities are available in PATH.
+
 ## Prepare and build
 
-From the kit root run `bash scripts/prepare-crates.sh` and `bash scripts/run-tests.sh`. The first downloads the pinned IBM source RPM, checks SHA-256, extracts into an isolated RPM topdir and applies four IBM patches and two local diffs. The second builds seven projects with locked dependencies and runs Hello World and Ropey. Interactive tests are separate. Existing prepared crates are not overwritten; the marker is not an integrity check for subsequent edits.
+From the kit root run `bash scripts/prepare-crates.sh` and `bash scripts/run-tests.sh`. The first downloads the pinned IBM source RPM, checks SHA-256, extracts into an isolated RPM topdir and applies four IBM patches and two local diffs. The second builds seven projects with locked dependencies and runs Hello World and Ropey. Interactive tests are separate. Since v0.1.1, preparation takes place outside the Git working tree.
+All six patches are checked before application and reverse-checked
+after application.
+
+The installer records three preparation markers:
+
+- `.prepared-sha256`: pinned source RPM digest.
+- `.prepared-inputs`: preparation format, source RPM digest,
+  installer and local patch fingerprints.
+- `.prepared-files.sha256`: integrity manifest of prepared files.
+
+Repeated execution verifies the preparation inputs and file contents.
+Modified, missing or additional regular files are rejected.
+Symbolic links and special files are also rejected.
+
+An exclusive directory lock prevents concurrent installer runs.
+Prepared crates are staged before publication.
+
+Use a writable absolute TMPDIR outside any Git working tree,
+or leave TMPDIR unset to use /tmp.
+
+Existing invalid or legacy preparations are preserved, not overwritten.
+
+## Upgrading from v0.1.0
+
+A fresh installation in a separate directory is recommended.
+
+For an in-place upgrade, stop all builds and installer processes,
+install the v0.1.1 sources and move the existing crate-patches
+directory to a separate, unused backup path.
+
+Run the new installer and the locked build tests again.
+See the upgrade commands in the repository README.
+
+Do not reuse old preparation markers or delete the backup
+before validation is complete.
+
+If preparation reports a stale `.prepare.lock` directory,
+verify that no installer process is active before removing
+the empty lock directory with rmdir.
+
+Never remove an active preparation lock.
+
+The integrity manifest is not a cryptographic signature.
+
+## Installer validation
+
+Version 0.1.1 was validated on IBM i 7.5 with Rust 1.94.1
+using both a Git working tree and a source archive.
+
+Both installations produced identical prepared crate trees.
+All seven projects built successfully with locked dependencies
+and were functionally exercised.
+
+See [validation report](validation-report.md) for detailed
+results, known warnings and remaining limitations.
 
 ## Technical findings
 
@@ -22,6 +81,6 @@ From the kit root run `bash scripts/prepare-crates.sh` and `bash scripts/run-tes
 
 ## Interactive tests
 
-Run `cargo build --locked` in each project before executing its binary. Use PuTTY. For Mio and stdin tests save terminal settings with `stty -g`, set `stty -icanon -echo min 1 time 0`, and restore settings with a shell EXIT trap. Mio exits with q; the Crossterm logger exits with Ctrl+Q; signal_test is intended to exit with Ctrl+C. The Ratatui demo exits with F10, Esc or Ctrl+C. Do not run interactive tests without a TTY.
+Run `cargo build --locked` in each project before executing its binary. Use PuTTY. For Mio and stdin tests save terminal settings with `stty -g`, set `stty -icanon -echo min 1 time 0`, and restore settings with a shell EXIT trap. Mio exits with q; the Crossterm logger exits with Ctrl+Q; signal_test exits with Ctrl+C; SIGWINCH and SIGINT handling were confirmed during v0.1.1 validation. The Ratatui demo exits with F10, Esc or Ctrl+C. Do not run interactive tests without a TTY.
 
 The archived main.rs variants are diagnostic snapshots, not all independent tests. See the [Italian technical report](IBM-i-PASE-Rust-Ratatui.md) for the full chronology, native C tests and manifest example.

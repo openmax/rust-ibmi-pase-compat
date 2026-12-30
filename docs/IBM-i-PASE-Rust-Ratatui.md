@@ -1,6 +1,6 @@
 # IBM i PASE – Installazione Rust e porting delle librerie TUI Ratatui e Crossterm
 
-**Baseline:** 29 dicembre 2026 · **Stato:** sperimentale, validata su IBM i 7.5 · **Progetto:** DT-IDE / Rust IBM i PASE Compatibility Kit
+**Baseline:** 29 dicembre 2026 - **Aggiornamento v0.1.1:** 30 dicembre 2026 · **Stato:** sperimentale, validata su IBM i 7.5 · **Progetto:** DT-IDE / Rust IBM i PASE Compatibility Kit
 
 ## 1. Obiettivo
 
@@ -99,6 +99,73 @@ signal-hook = { path = "../ibm-compat-1.94.1/crate-patches/signal-hook-0.3.18" }
 
 Non accodare ripetutamente il blocco: nel laboratorio una duplicazione ha causato `duplicate key` e RC101. Il binario precedente rimane disponibile anche quando la nuova build fallisce.
 
+### 5.1 Correzione installer v0.1.1
+
+La versione v0.1.0 creava la directory temporanea di preparazione
+all'interno della directory del kit.
+
+In presenza di un repository Git, il filtraggio dei percorsi
+effettuato da git apply poteva ignorare le patch restituendo RC=0.
+
+Il problema è stato riprodotto con Git 2.47.0 su IBM i PASE,
+confrontando l'applicazione delle patch all'interno e all'esterno
+di un repository.
+
+La versione v0.1.1 introduce:
+
+- Preparazione temporanea esterna al repository.
+- Controllo preventivo e verifica inversa delle sei patch.
+- Verifica esplicita delle correzioni locali per PASE.
+- Fingerprint degli input di preparazione.
+- Manifest SHA-256 dei file generati.
+- Rilevamento di file modificati, mancanti o aggiuntivi.
+- Rifiuto di link simbolici e file speciali.
+- Lock esclusivo per impedire preparazioni concorrenti.
+- Staging delle crate prima della pubblicazione.
+- Pulizia delle directory temporanee compatibile con PASE.
+
+Utilizzare TMPDIR non impostata oppure un percorso assoluto
+scrivibile esterno a qualsiasi repository Git.
+
+I tre marker generati sono:
+
+| Marker | Funzione |
+|---|---|
+| .prepared-sha256 | Digest del source RPM |
+| .prepared-inputs | Fingerprint degli input di preparazione |
+| .prepared-files.sha256 | Manifest di integrità dei file |
+
+La riesecuzione dello script verifica la preparazione esistente
+senza rigenerarla. Le preparazioni non valide vengono rifiutate
+senza sovrascriverne il contenuto.
+
+Il manifest non costituisce una firma crittografica.
+
+### 5.2 Migrazione dalla v0.1.0
+
+È preferibile installare la nuova versione in una directory separata.
+
+Per aggiornare un'installazione esistente:
+
+1. Terminare le build e le preparazioni in corso.
+2. Installare i sorgenti della v0.1.1.
+3. Spostare la precedente directory crate-patches in un percorso
+   di backup separato e non ancora esistente.
+4. Eseguire scripts/prepare-crates.sh tramite Bash.
+5. Eseguire scripts/run-tests.sh tramite Bash.
+6. Ripetere i test interattivi.
+
+I comandi di migrazione sono riportati nel README principale.
+
+Non riutilizzare i vecchi marker e non eliminare il backup
+prima di avere completato il collaudo.
+
+In presenza di un lock residuo .prepare.lock, verificare
+che non esistano processi di preparazione attivi prima
+di rimuovere la directory vuota mediante rmdir.
+
+Non rimuovere mai un lock appartenente a una preparazione attiva.
+
 ## 6. Patch signal-hook
 
 PASE espone MSG_NONBLOCK (0x4000), non MSG_DONTWAIT. La patch estende il ramo AIX a `target_env = "pase"` in `src/iterator/backend.rs` e `src/low_level/pipe.rs`. Non sostituire con MSG_DONTROUTE. Il test isolato ha ricevuto SIGWINCH ripetutamente. Un tentativo senza override errno ha fallito al linking con `.errno_location` non definito: utilizzare errno IBM 0.3.14.
@@ -134,6 +201,40 @@ Con MSYS2 UCRT64 alcune sequenze ANSI venivano interpretate come ESC separato e 
 | DT-IDE PoC | Schermata reale, F8, resize e tasti confermati anche con UID 122 |
 
 Tempi osservati, non benchmark statistici. Warning noti: hints.mostly-unused in Rustix e lifetime elisa in signal-hook; non eseguire cargo fix automaticamente.
+
+### 10.1 Collaudo aggiuntivo v0.1.1
+
+Il 30 dicembre 2026 è stato ripetuto il collaudo su IBM i 7.5
+con profilo non root, Rust/Cargo 1.94.1 e PuTTY.
+
+| Controllo | Risultato |
+|---|---|
+| Applicazione e verifica inversa delle patch | 6/6 PASS |
+| Equivalenza installazione Git e archivio | PASS |
+| Manifest dei file preparati | 856 file |
+| Test negativi di integrità | 5/5 PASS |
+| Rifiuto lock esistente | PASS |
+| Compilazioni con dipendenze bloccate | 7/7 PASS |
+| Collaudi funzionali | 7/7 esercitati |
+| Signal-hook SIGWINCH e SIGINT | PASS, RC=0 |
+| Crossterm raw mode e ripristino terminale | PASS, RC=0 |
+| Ratatui navigazione, rendering e resize | PASS operatore |
+| Idempotenza dopo la build | PASS |
+| Integrità e pulizia finali | RC=0 |
+
+Nel test Mio in modalità canonica è stata osservata
+una lettura differita di alcuni caratteri già digitati.
+La causa precisa non è stata isolata.
+
+Il test Crossterm in modalità raw ha invece confermato
+la ricezione interattiva dei caratteri senza Invio.
+
+Il return code esplicito del prototipo Ratatui non è stato
+registrato, ma l'operatore ha confermato l'uscita con F10
+e il ripristino del terminale.
+
+Per le evidenze dettagliate consultare il
+[validation report](validation-report.md).
 
 ## 11. Ripetizione dei test interattivi
 
@@ -171,6 +272,17 @@ Per Wiki.js caricare lo screenshot separatamente e adattare il percorso dell'imm
 - Valutare EdTUI e altri editor integrabili, senza reinventare il buffer di editing.
 - Separare le release del kit e di DT-IDE; verificare licenze prima della pubblicazione GitHub o proposta upstream.
 - Conservare i lockfile e aggiornare le patch solo dopo test di regressione.
+
+### Limitazioni aggiuntive v0.1.1
+
+- Il collaudo è stato ripetuto sullo stesso sistema IBM i 7.5.
+- IBM i 7.6 e un secondo host indipendente restano da verificare.
+- Il download del source RPM con cache vuota non è stato
+  ripetuto con l'installer finale R3.
+- Il manifest verifica l'integrità dei file, non la loro autenticità.
+- I warning di compilazione sono stati conservati.
+- Le versioni delle dipendenze, i lockfile e le due patch
+  locali non sono stati modificati.
 
 ## 14. Provenienza e integrità
 

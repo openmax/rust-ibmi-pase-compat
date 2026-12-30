@@ -17,6 +17,46 @@ cargo build --locked && ./target/debug/ratatui_test
 
 Use PuTTY for interactive tests. Exit the demo with F10, Esc or Ctrl+C. The demo is read-only, not a complete IDE. Do not update the lockfiles or bypass the source RPM digest check.
 
+## Installer improvements in v0.1.1
+
+Version 0.1.1 fixes silent patch skipping when the installer
+is executed from a Git working tree.
+
+The installer now prepares crates outside the repository,
+verifies all six patches in both directions, records preparation
+inputs and generates a SHA-256 integrity manifest.
+
+Repeated execution verifies the existing preparation instead
+of rebuilding it. Invalid or legacy preparations are rejected
+without overwriting their contents.
+
+Both Git working tree and source archive installations have
+been validated on the same IBM i 7.5 host.
+
+## Upgrading from v0.1.0
+
+Stop builds and other processes using the prepared crates.
+From the kit root, preserve the existing preparation:
+
+```bash
+BACKUP="$HOME/rust-ibmi-crate-patches-v0.1.0"
+
+if [ -e "$BACKUP" ] || [ -L "$BACKUP" ]; then
+    echo "Backup destination already exists."
+else
+    mv ibm-compat-1.94.1/crate-patches "$BACKUP" &&
+    bash scripts/prepare-crates.sh &&
+    bash scripts/run-tests.sh
+fi
+```
+
+Run these commands using the v0.1.1 installer.
+
+Do not copy old preparation markers into the new crate tree.
+Do not delete the backup until validation is complete.
+
+For a separate fresh installation, no migration is required.
+
 ## Compatibility
 
 | Dependency | Version | Source |
@@ -46,7 +86,7 @@ Third-party material remains subject to its original terms; see
 
 ## Publication status
 
-Public development candidate v0.1.0 (source only). The original project is dual
+Public development candidate v0.1.1 (source only). The original project is dual
 licensed, and the declared licenses of the nine principal dependencies have been
 reviewed. Original license and copyright files for the five locally prepared crates
 are preserved in [third-party-licenses/](third-party-licenses/).
