@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.1.2 — Development candidate
+## v0.1.2
 
 ### Fixed
 
@@ -11,6 +11,8 @@
 - Handle queued events during zero-duration polling.
 - Avoid an unconditional second TTY read after readiness.
 - Preserve consecutive Escape events.
+- Apply the Crossterm patch from its crate root during
+  isolated installer preparation.
 
 ### Added
 
@@ -31,7 +33,17 @@
 - Repeated F10 test: 100/100 events recognized.
 - PTY disconnect scenarios: 4/4 terminated.
 - Deadline boundary: 55 valid trials, no invalid outcomes.
-- Full compatibility kit acceptance remains pending.
+- Full native compatibility kit acceptance completed.
+- All 935 prepared files verified.
+- All five previously prepared crates remain byte-identical
+  to v0.1.1.
+- All 79 Crossterm files match the validated R2 laboratory.
+- Installer idempotence verified.
+- Nine negative installer tests rejected as expected.
+- Final positive installer control passed.
+- Seven clean locked offline builds passed.
+- All seven demonstration applications functionally exercised.
+- Ratatui comparative testing completed with three SSH clients.
 
 ### Compatibility
 
@@ -42,6 +54,18 @@
 - Non-PASE Unix implementation preserved byte for byte.
 - Non-PASE compilation has not been validated.
 - Separate installation recommended for existing users.
+
+### Known limitations
+
+- COMPAT-002: intermittent resize failures, unexpected key
+  events and SSH disconnections with Windows Terminal and
+  MSYS2 OpenSSH.
+- COMPAT-002 was reproduced with both v0.1.1 and v0.1.2.
+  No regression attributable to R2 was established.
+- Native Windows OpenSSH and PuTTY passed the comparative
+  interactive tests and are recommended for TUI applications.
+- The nominal Escape deadline remains 150 ms.
+- iCode integration and regression testing remain pending.
 
 See docs/crossterm-r2-validation.md for details.
 

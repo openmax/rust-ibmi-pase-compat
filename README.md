@@ -15,7 +15,7 @@ cd ratatui_test
 cargo build --locked && ./target/debug/ratatui_test
 ```
 
-Use PuTTY for interactive tests. Exit the demo with F10, Esc or Ctrl+C. The demo is read-only, not a complete IDE. Do not update the lockfiles or bypass the source RPM digest check.
+Use PuTTY or native Windows OpenSSH for interactive tests. Exit the demo with F10, Esc or Ctrl+C. The demo is read-only, not a complete IDE. Do not update the lockfiles or bypass the source RPM digest check.
 
 ## Terminal input reliability in v0.1.2
 
@@ -36,8 +36,32 @@ seven patches, and records preparation fingerprint format 3.
 The original Crossterm archive is verified using a pinned
 SHA-256 digest before extraction.
 
-The R2 patch has passed native PASE laboratory validation.
-Full compatibility kit acceptance is pending.
+The R2 patch has passed native PASE laboratory validation
+and full compatibility kit acceptance on IBM i 7.5,
+subject to the documented terminal client limitation.
+
+Acceptance includes 935 verified prepared files, ten installer
+test cases, seven clean locked offline builds and functional
+testing of all seven demonstration applications.
+
+### Recommended terminal clients
+
+| Client environment | Interactive TUI recommendation |
+|---|---|
+| Windows Terminal + native Windows OpenSSH | Recommended |
+| PuTTY | Recommended |
+| Windows Terminal + MSYS2 OpenSSH | Not recommended |
+
+Intermittent resize failures, unexpected key events and SSH
+disconnections were observed with MSYS2 OpenSSH in both
+v0.1.1 and v0.1.2 (COMPAT-002).
+
+The exact cause remains unresolved. No such failures were
+observed during the comparative tests using native Windows
+OpenSSH or PuTTY.
+
+This limitation does not require changing the MSYS2 Git
+development workflow.
 
 See the [Crossterm R2 validation report](docs/crossterm-r2-validation.md)
 for test results and limitations.
@@ -123,7 +147,7 @@ Third-party material remains subject to its original terms; see
 
 ## Publication status
 
-Development candidate v0.1.2 (source only). The original project is dual
+Version v0.1.2 (source only). The original project is dual
 licensed, and the declared licenses of the nine principal dependencies have been
 reviewed. Original license and copyright files for the six locally prepared crates
 are preserved in [third-party-licenses/](third-party-licenses/).
